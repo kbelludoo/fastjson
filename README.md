@@ -1,0 +1,79 @@
+# fastjson
+
+Parser JSON tipado gerado por macro em Nim, estilo serde derive.
+Nasceu do estudo Nim vs Rust para IA: o `std/json` (DOM) era o
+gargalo isolado do Nim no workload JSONL (462 ms vs 64 ms do
+serde_json), e o scanner tipado escrito à mão fazia 31,5 ms.
+Esta biblioteca transforma esse scanner em macro reutilizável.
+
+## Instalação
+
+```sh
+nimble install https://github.com/kbelludoo/fastjson
+```
+
+Requer Nim >= 2.0. Sem dependências além da stdlib.
+
+## Uso
+
+```nim
+import fastjson
+
+type Record = object
+  ok: bool
+  score: float64
+  tokens: int64
+  model: string
+
+deriveFastJson(Record)
+
+let rec = fastFromJson(line, Record)
+
+# ou sobre um buffer inteiro (JSONL), sem split nem DOM:
+var i = 0
+var rec: Record
+parseFastJson(content, i, rec)  # avanca i para o proximo objeto
+```
+
+## Escopo
+
+- Objetos planos ou aninhados (tipo interno também com `deriveFastJson`)
+- Campos `bool`, `string`, inteiros e floats
+- `seq[T]` e `Option[T]`, combináveis (`seq[Option[int]]`, `Option[seq[Inner]]`, `seq[Inner]`); `null` só em `Option[T]`
+- Campos desconhecidos são pulados, inclusive objetos/arrays aninhados
+- Campos ausentes mantêm o valor atual/default
+- Escapes em strings e chaves, incluindo `\uXXXX` com surrogate pairs
+- Erro de parse levanta `ValueError` com a posição em bytes
+
+Limitações: sem tabelas ainda; float parseado à mão
+(rápido, sem garantia de arredondamento correto no último ulp);
+validação estrutural mínima comparada a um parser completo.
+
+## Benchmark (2026-12-22)
+
+Mesmo dataset/checksum do estudo (200 mil linhas JSONL, filtro +
+agregação ×3), 15 rodadas intercaladas, mediana:
+
+| Variante | Mediana |
+|---|---:|
+| Scanner tipado à mão (schema fixo, sem alocar string) | 31,5 ms |
+| **fastjson (macro reutilizável)** | **43,1 ms** |
+| Rust serde_json | 63,6 ms |
+| Nim jsony (buffer) | 99,1 ms |
+| Nim `std/parsejson` | 187,7 ms |
+| Nim `std/json` DOM | 462,0 ms |
+
+Ou seja: a macro reutilizável fica 1,48× à frente do serde_json e
+2,3× à frente do jsony neste workload, pagando 37% sobre o scanner
+artesanal pelo custo de generalidade (alocação da string `model`,
+validação, dispatch por chave).
+
+Testes: `nim c -r --path:src tests/test_fastjson.nim` (22 checks).
+Bench: `bench/jsonl_fastjson.nim`.
+
+## v0.2.0 (2026-12-22)
+
+`seq[T]`/`Option[T]` + validação literal de `true`/`false`/`null`.
+Bench do workload original, v1 vs v2 intercaladas (7 rodadas,
+mesmo checksum 185309829): mediana ~32,3 ms vs ~32,7 ms — sem
+regressão fora do ruído.
