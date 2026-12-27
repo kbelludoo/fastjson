@@ -68,7 +68,7 @@ Ou seja: a macro reutilizável fica 1,48× à frente do serde_json e
 artesanal pelo custo de generalidade (alocação da string `model`,
 validação, dispatch por chave).
 
-Testes: `nim c -r --path:src tests/test_fastjson.nim` (22 checks).
+Testes: `nim c -r --path:src tests/test_fastjson.nim` (23 checks).
 Bench: `bench/jsonl_fastjson.nim`.
 
 ## v0.2.0 (2026-12-22)
@@ -77,3 +77,10 @@ Bench: `bench/jsonl_fastjson.nim`.
 Bench do workload original, v1 vs v2 intercaladas (7 rodadas,
 mesmo checksum 185309829): mediana ~32,3 ms vs ~32,7 ms — sem
 regressão fora do ruído.
+
+## v0.2.1 (2026-12-23)
+
+Conserto: tipo público com campo exportado (`nome*: string`) quebrava
+a macro (`node lacks field: strVal`) — o caso normal de quem usa a
+biblioteca de outro módulo. A macro agora desembrulha campo
+exportado/com pragma até o ident, com teste de regressão (23 checks).

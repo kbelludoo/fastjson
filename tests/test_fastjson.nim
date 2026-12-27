@@ -137,4 +137,14 @@ for bad in ["""{"ids":null}""", """{"ids":[1,]}""", """{"tags":["a"}""",
     raised = true
   check raised
 
+# campos exportados (`nome*`), o caso normal de tipo publico de biblioteca:
+# regressao encontrada ao usar a fastjson num modulo separado (2026-12-23)
+type Publico = object
+  nome*: string
+  valor*: int
+
+deriveFastJson(Publico)
+let pub = fastFromJson("""{"nome":"divine","valor":3}""", Publico)
+check pub.nome == "divine" and pub.valor == 3
+
 echo "OK v2 total ", passed, " checks"

@@ -255,7 +255,13 @@ macro deriveFastJson*(T: typedesc): untyped =
   for fieldDef in recList:
     if fieldDef.kind != nnkIdentDefs: continue
     for k in 0 ..< fieldDef.len - 2:
-      let fname = fieldDef[k].strVal
+      # Campo exportado (`nome*`) vem como nnkPostfix; com pragma,
+      # como nnkPragmaExpr. Desembrulha ate o ident.
+      var fieldNode = fieldDef[k]
+      while fieldNode.kind in {nnkPostfix, nnkPragmaExpr}:
+        fieldNode = if fieldNode.kind == nnkPostfix: fieldNode[1]
+                    else: fieldNode[0]
+      let fname = fieldNode.strVal
       var cond = "(kLen == " & $fname.len & " and not kEscaped"
       for pos, ch in fname:
         cond &= " and s[kStart + " & $pos & "] == '" & ch & "'"
