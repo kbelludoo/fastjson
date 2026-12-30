@@ -1,3 +1,6 @@
 
 # Log local da mini IA (aprendizado da maquina, nao versionar)
 mini_ia.log
+
+# Binario do exemplo da mini IA (compilar nao versiona)
+/examples/mini_ia_loop
