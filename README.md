@@ -84,3 +84,16 @@ Conserto: tipo público com campo exportado (`nome*: string`) quebrava
 a macro (`node lacks field: strVal`) — o caso normal de quem usa a
 biblioteca de outro módulo. A macro agora desembrulha campo
 exportado/com pragma até o ident, com teste de regressão (23 checks).
+
+## Mini IA do fastjson (opt-in)
+
+Módulo opcional `src/fastjson_mini_ia.nim`: uma mini IA especialista
+somente neste programa, com pesos ternários -1/0/+1 (1,58 bit,
+empacotados 5 por byte). Ela lê o perfil medido do JSON (tamanho de
+linha, fração de strings, profundidade, campos desconhecidos,
+objetos por buffer) e sugere, dentro de limite com número, buffer
+inicial (256–65536 bytes), estratégia de varredura e reserva de
+`seq` (0–4096). Não conversa e **não muda o parser nem a API**:
+quem não importar o módulo não sente diferença. Aprende com o
+resultado via `aprender`. Teste: `tests/test_mini_ia.nim`.
+**Log da mini IA:** cada aprendizado anexa uma linha legível em `mini_ia.log` (`ts= entradas= ajuste= resultado= pesos=<hex ternário>`), pra IA/programador ler depois; ao abrir com `miniIaComLog()` ela retoma os pesos da última linha válida e não perde o que coletou. Zerar: apagar o arquivo ou `zerarLog()`. Biblioteca não escreve sozinha: o log só liga quando o programa pede `miniIaComLog(caminho)`.
