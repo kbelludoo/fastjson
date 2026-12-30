@@ -1,6 +1,6 @@
 ## Teste da mini IA do fastjson: empacotamento ternario, limites
 ## do ajuste e aprendizado. Roda sozinho, sem rede.
-import std/[unittest, math]
+import std/[unittest, math, os, strutils]
 import ../src/fastjson_mini_ia
 
 suite "mini IA fastjson":
@@ -44,3 +44,26 @@ suite "mini IA fastjson":
       for i in 0 ..< 5:
         check ia.pesos[s][i] in [-1, 0, 1]
     check ajustar(ia, perfil).estrategia == evBufferComReserva
+  test "log persistente: aprender grava, nova instancia retoma":
+    let caminho = getTempDir() / "mini-ia-log-fastjson.log"
+    if fileExists(caminho): removeFile(caminho)
+    var ia = miniIaComLog(caminho)  # ausente: iniciais, sem crash
+    check ia.pesos == miniIaPadrao().pesos
+    let medidas = PerfilJson(tamanhoMedioLinha: 400, fracaoStrings: 0.9, profundidadeMedia: 6.0, fracaoDesconhecidos: 0.9, objetosPorBuffer: 10)
+    for _ in 1 .. 3:
+      ia.aprender(medidas, evBufferComReserva, true)
+    check fileExists(caminho)
+    let conteudo = readFile(caminho)
+    check "ts=" in conteudo
+    check "entradas=" in conteudo
+    check "ajuste=" in conteudo
+    check "resultado=bom" in conteudo
+    check "pesos=" in conteudo
+    var retomada = miniIaComLog(caminho)
+    check retomada.pesos == ia.pesos
+    check $ajustar(retomada, medidas) == $ajustar(ia, medidas)
+    writeFile(caminho, "lixo sem pesos validos\\n")
+    var corrompida = miniIaComLog(caminho)
+    check corrompida.pesos == miniIaPadrao().pesos
+    zerarLog(caminho)
+    check not fileExists(caminho)

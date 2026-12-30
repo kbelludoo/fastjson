@@ -96,3 +96,4 @@ inicial (256–65536 bytes), estratégia de varredura e reserva de
 `seq` (0–4096). Não conversa e **não muda o parser nem a API**:
 quem não importar o módulo não sente diferença. Aprende com o
 resultado via `aprender`. Teste: `tests/test_mini_ia.nim`.
+**Log da mini IA:** cada aprendizado anexa uma linha legível em `mini_ia.log` (`ts= entradas= ajuste= resultado= pesos=<hex ternário>`), pra IA/programador ler depois; ao abrir com `miniIaComLog()` ela retoma os pesos da última linha válida e não perde o que coletou. Zerar: apagar o arquivo ou `zerarLog()`. Biblioteca não escreve sozinha: o log só liga quando o programa pede `miniIaComLog(caminho)`.
