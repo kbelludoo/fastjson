@@ -85,16 +85,37 @@ proc parseFastValue*(s: string, i: var int, v: var bool) {.inline.} =
     fjError(s, i, "expected bool")
 
 proc parseFastValue*[T: SomeInteger](s: string, i: var int, v: var T) {.inline.} =
-  var neg = false
-  if i < s.len and s[i] == '-': neg = true; inc i
-  var acc: int64 = 0
-  var any = false
+  let neg = i < s.len and s[i] == '-'
+  if neg: inc i
+  if i >= s.len or s[i] notin '0'..'9':
+    fjError(s, i, "expected integer")
+  if s[i] == '0' and i + 1 < s.len and s[i + 1] in '0'..'9':
+    fjError(s, i, "leading zero in integer")
+  # Use unsigned magnitude so low(int64) and high(uint64) are representable.
+  # Check before arithmetic, independent of compiler overflow/range flags.
+  let limit = when T is SomeUnsignedInt:
+    (if neg: 0'u64 else: uint64(high(T)))
+  else:
+    (if neg: uint64(high(T)) + 1'u64 else: uint64(high(T)))
+  let cutoff = limit div 10'u64
+  let cutlim = limit mod 10'u64
+  var acc = 0'u64
   while i < s.len and s[i] in '0'..'9':
-    acc = acc * 10 + int64(ord(s[i]) - ord('0'))
+    let digit = uint64(ord(s[i]) - ord('0'))
+    if acc > cutoff or (acc == cutoff and digit > cutlim):
+      fjError(s, i, "integer out of range")
+    acc = acc * 10'u64 + digit
     inc i
-    any = true
-  if not any: fjError(s, i, "expected integer")
-  v = T(if neg: -acc else: acc)
+  when T is SomeUnsignedInt:
+    v = T(acc)
+  else:
+    if neg:
+      if acc == uint64(high(T)) + 1'u64:
+        v = low(T)
+      else:
+        v = -T(acc)
+    else:
+      v = T(acc)
 
 proc parseFastValue*[T: SomeFloat](s: string, i: var int, v: var T) {.inline.} =
   var neg = false
