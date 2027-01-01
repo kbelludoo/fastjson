@@ -23,6 +23,9 @@
 ## Float e parseado a mao (rapido, mas nao garante arredondamento
 ## correto no ultimo ulp).
 import std/[macros, options, strutils]
+when defined(fastjsonMiniIa) and not defined(js):
+  import fastjson_observer
+  export fastjson_observer
 
 proc fjError*(s: string, i: int, msg: string) {.noreturn.} =
   raise newException(ValueError, "fastjson: " & msg & " at byte " & $i)
@@ -287,16 +290,26 @@ macro deriveFastJson*(T: typedesc): untyped =
       for pos, ch in fname:
         cond &= " and s[kStart + " & $pos & "] == '" & ch & "'"
       cond &= ") or (kEscaped and kStr == \"" & fname & "\")"
-      dispatch &= (if first: "    if " else: "    elif ") & cond &
-        ":\n      parseFastValue(s, i, v." & fname & ")\n"
+      dispatch &= (if first: "    if " else: "    elif ") & cond & ":\n"
+      when defined(fastjsonMiniIa) and not defined(js):
+        dispatch &= "      fjObservationField(i < s.len and s[i] == '\"', false)\n"
+      dispatch &= "      parseFastValue(s, i, v." & fname & ")\n"
       first = false
   if first:
-    dispatch = "    fjSkipValue(s, i)\n"
+    when defined(fastjsonMiniIa) and not defined(js):
+      dispatch = "    fjObservationField(i < s.len and s[i] == '\"', true)\n"
+    dispatch &= "    fjSkipValue(s, i)\n"
   else:
-    dispatch &= "    else:\n      fjSkipValue(s, i)\n"
+    dispatch &= "    else:\n"
+    when defined(fastjsonMiniIa) and not defined(js):
+      dispatch &= "      fjObservationField(i < s.len and s[i] == '\"', true)\n"
+    dispatch &= "      fjSkipValue(s, i)\n"
 
-  let code = """
-proc parseFastJson*(s: string, i: var int, v: var $1) =
+  const rawName = when defined(fastjsonMiniIa) and not defined(js):
+                    "fjParseObservedBody"
+                  else: "parseFastJson*"
+  var code = """
+proc $3(s: string, i: var int, v: var $1) =
   fjSkipWs(s, i)
   fjExpect(s, i, '{')
   fjSkipWs(s, i)
@@ -332,11 +345,25 @@ $2    fjSkipWs(s, i)
     else:
       fjError(s, i, "expected ',' or '}'")
 
+""" % [T.repr, dispatch, rawName]
+  when defined(fastjsonMiniIa) and not defined(js):
+    code &= """
+proc parseFastJson*(s: string, i: var int, v: var $1) =
+  let start = i
+  fjObservationBegin()
+  var success = false
+  try:
+    fjParseObservedBody(s, i, v)
+    success = true
+  finally:
+    fjObservationEnd(i - start, success)
+""" % [T.repr]
+  code &= """
 proc parseFastValue*(s: string, i: var int, v: var $1) {.inline.} =
   parseFastJson(s, i, v)
 
 proc fastFromJson*(s: string, t: typedesc[$1]): $1 =
   var i = 0
   parseFastJson(s, i, result)
-""" % [T.repr, dispatch]
+""" % [T.repr]
   result = parseStmt(code)

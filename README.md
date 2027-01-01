@@ -106,3 +106,28 @@ inteiro) e chama `aprender` com o sinal medido (parse correto e tempo
 ≤ referência × 1,10), gravando no log que o próprio programa pediu
 via `miniIaComLog(caminho)` e provando a retomada dos pesos ao
 reabrir. Rodar: `nim c -r -d:release examples/mini_ia_loop.nim [log]`.
+
+### Coleta no parser real (build nativa opcional)
+
+Compile o programa que usa FastJSON com `-d:fastjsonMiniIa`. Tanto
+`fastFromJson` quanto `parseFastJson` geram uma observação por chamada
+de nível superior, inclusive falhas; objetos derivados aninhados entram
+nos mesmos contadores. O arquivo local `mini_ia.observations.jsonl`
+registra bytes consumidos, tempo monotônico (inclui contadores, não
+a escrita do log), quantidade de campos encontrados, valores string,
+campos desconhecidos pulados e profundidade de objetos derivados.
+Arrays e conteúdo interno de valores desconhecidos não são analisados
+por este contador. Nenhum texto, nome de chave, valor ou exceção é gravado.
+
+Defina `FASTJSON_MINI_IA_OBSERVATIONS` para escolher outro caminho (vazio
+desativa) e, opcionalmente, `FASTJSON_MINI_IA_WEIGHTS` para ler os pesos
+existentes; o padrão é `mini_ia.log`. A coleta para ao alcançar 16 MiB,
+sem apagar os dados anteriores. A mini IA registra o regime sugerido,
+**não o aplica nem aprende** com uma estratégia que não foi executada.
+Para treinar, use a comparação real do exemplo acima. Sem a flag de
+compilação, a biblioteca não abre arquivos nem insere os contadores;
+no backend JS, essa coleta nativa não é habilitada.
+
+```sh
+nim c -r --path:src -d:fastjsonMiniIa tests/test_live_observer.nim
+```
