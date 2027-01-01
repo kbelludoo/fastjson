@@ -81,14 +81,95 @@ proc gerarTipo(n: JsonNode, nome: string, nivel: int): string =
     if v.kind == JObject:
       result &= "\n\n" & gerarTipo(v, "ObjetoInterno", nivel + 1)
 
+# The browser validates with parseJson, but formatting must preserve every
+# original token (JS Number rounds int64 and may overflow/underflow floats).
+proc formatJsonSource(source: string): tuple[compact, pretty: string, unsafeNumber: bool] =
+  var i = 0
+  var depth = 0
+  var previous = '\0'
+  const spaces = {' ', '\t', '\r', '\n'}
+  const numberChars = {'0'..'9', '-', '+', '.', 'e', 'E'}
+  template newline() =
+    result.pretty.add '\n'
+    result.pretty.add repeat(' ', depth * 2)
+  while i < source.len:
+    let c = source[i]
+    if c in spaces:
+      inc i
+      continue
+    if previous in {'{', '['} and c notin {'}', ']'}:
+      newline()
+    case c
+    of '"':
+      let start = i
+      inc i
+      while i < source.len:
+        if source[i] == '\\':
+          i += 2
+        elif source[i] == '"':
+          inc i
+          break
+        else:
+          inc i
+      let token = source[start ..< i]
+      result.compact.add token
+      result.pretty.add token
+      previous = '"'
+    of '{', '[':
+      result.compact.add c
+      result.pretty.add c
+      inc depth
+      previous = c
+      inc i
+    of '}', ']':
+      dec depth
+      if previous notin {'{', '['}:
+        newline()
+      result.compact.add c
+      result.pretty.add c
+      previous = c
+      inc i
+    of ',', ':':
+      result.compact.add c
+      result.pretty.add c
+      if c == ',': newline()
+      else: result.pretty.add ' '
+      previous = c
+      inc i
+    of '-', '0'..'9':
+      let start = i
+      while i < source.len and source[i] in numberChars:
+        inc i
+      let token = source[start ..< i]
+      result.compact.add token
+      result.pretty.add token
+      # Type inference from JS values is unreliable outside the safe
+      # integer range or when a nonzero mantissa underflows to zero.
+      let number = parseFloat(token)
+      var nonzero = false
+      for digit in token:
+        if digit in {'e', 'E'}: break
+        if digit in {'1'..'9'}: nonzero = true
+      if number != number or abs(number) > 9007199254740991.0 or
+          (number == 0.0 and nonzero):
+        result.unsafeNumber = true
+      previous = '0'
+    else:
+      # The input is already valid JSON; these are true/false/null tokens.
+      result.compact.add c
+      result.pretty.add c
+      previous = c
+      inc i
+
 proc calcJson() =
   let entrada = area().strip()
   if entrada.len == 0:
     mostrar("<p>Cole um JSON para validar.</p>"); return
   try:
     let n = parseJson(entrada)
-    let bonito = n.pretty()
-    let compacto = $n
+    let formatted = formatJsonSource(entrada)
+    let bonito = formatted.pretty
+    let compacto = formatted.compact
     var chaves = 0
     var obj = n
     if obj.kind == JArray and obj.len > 0: obj = obj[0]
@@ -100,10 +181,16 @@ proc calcJson() =
     html &= linha("Formatado", fmt(bonito.len.float, 0) & " bytes")
     if chaves > 0: html &= linha("Chaves do objeto", $chaves)
     html &= "<h3>Formatado</h3><pre>" & esc(bonito) & "</pre>"
-    html &= "<h3>Tipo Nim sugerido (fastjson)</h3><pre>" &
-      esc(gerarTipo(n, "Registro", 0) &
-        "\n\nderiveFastJson(Registro)\nlet rec = fastFromJson(linha, Registro)") &
-      "</pre>"
+    if formatted.unsafeNumber:
+      html &= "<p class=\"nota\">Os números foram preservados como no JSON original. " &
+        "A sugestão de tipos foi omitida: há números fora da faixa segura do JavaScript.</p>"
+    else:
+      html &= "<h3>Tipo Nim sugerido (fastjson)</h3><pre>" &
+        esc(gerarTipo(n, "Registro", 0) &
+          "\n\nderiveFastJson(Registro)\nlet rec = fastFromJson(linha, Registro)") &
+        "</pre>"
+      html &= "<p class=\"nota\">A formatação preserva os tokens originais. " &
+        "Os tipos sugeridos são aproximações baseadas na leitura do navegador.</p>"
     mostrar(html)
   except CatchableError as e:
     mostrar("<p class=\"erro\">JSON inválido: " & esc(e.msg) & "</p>")
